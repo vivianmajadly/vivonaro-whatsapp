@@ -28,6 +28,10 @@ async function handleWebhook(body) {
         await handleAccountUpdate(String(entry.id || ""), value);
         continue;
       }
+      if (change.field === "message_template_status_update") {
+        await handleTemplateStatus(String(entry.id || ""), value);
+        continue;
+      }
       const phoneNumberId = String(value.metadata?.phone_number_id || "");
       if (!phoneNumberId) continue;
       const tenant = await Tenant.findOne({ phoneNumberId });
@@ -107,6 +111,15 @@ async function handleAccountUpdate(wabaId, value) {
     await Tenant.updateOne({ _id: tenant._id }, { $set: { status: "disconnected", token: "", lastStatus: "WA_ACCESS_REMOVED", lastStatusAt: new Date() } });
     await sendEvent(tenant.appId, { type: "tenant.disconnected", tenant: tenant.externalId, reason: "access_removed" });
   }
+}
+
+// Meta approved or rejected one of a business's templates: the app is told.
+async function handleTemplateStatus(wabaId, value) {
+  const tenant = wabaId && await Tenant.findOne({ wabaId, status: "connected" });
+  if (!tenant || !value.message_template_name) return;
+  await sendEvent(tenant.appId, { type: "template.status", tenant: tenant.externalId,
+    name: value.message_template_name, language: value.message_template_language || "",
+    status: String(value.event || "").toUpperCase(), reason: value.reason || "" });
 }
 
 module.exports = { enqueue, idle, handleWebhook };

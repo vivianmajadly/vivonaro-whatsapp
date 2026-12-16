@@ -24,7 +24,7 @@
 - تطبيق جديد على developers.facebook.com من نوع Business، مع WhatsApp.
 - بالتطبيق: Facebook Login for Business → Configurations → إعداد جديد من نوع **WhatsApp Embedded Signup**. الرقم اللي بطلع هو `META_CONFIG_ID`.
 - الـ Webhook: العنوان `https://<عنوان الخدمة>/webhook`، والـ Verify token نفس قيمة `WEBHOOK_VERIFY_TOKEN`.
-  اشتركي بالحقول: `messages`، `smb_message_echoes`، `account_update`.
+  اشتركي بالحقول: `messages`، `smb_message_echoes`، `account_update`، `message_template_status_update`.
 - بعدين بتقدّمي على **Tech Provider** (App Review لـ `whatsapp_business_management` و `whatsapp_business_messaging`).
 
 ### 2. Render
@@ -45,6 +45,7 @@ Web Service جديد من هاد الـ repo:
 | `AI_REPLIES_ENABLED` | `true` لتشغيل الرد الذكي |
 | `OPENAI_API_KEY` | مفتاح OpenAI (للرد الذكي) |
 | `OPENAI_MODEL` | اختياري |
+| `ALERT_PHONE` | رقم موبايلك: هون بتوصلك تنبيهات كل الأنظمة على الواتساب |
 
 ### 3. تسجيل تطبيق (مثلاً Swimivo)
 من الـ Shell تبع Render:
@@ -56,8 +57,16 @@ npm run create-app -- --slug swimivo --name Swimivo \
 بطبع مرة وحدة `VIVONARO_WA_API_KEY` و `VIVONARO_WA_EVENTS_SECRET` — انسخيهم **مباشرة لمتغيرات Swimivo بـ Render**.
 (`--rotate` بيطلع مفاتيح جديدة إذا ضاعوا.)
 
-### 4. قوالب الرسايل
+### 4. رقم الشركة (للتنبيهات)
+من الـ Shell تبع Render:
+```
+npm run connect-company
+```
+بيطبع رابط، فتحيه واربطي رقم واتساب الشركة. قالب التنبيه `system_alert` بينعمل لحاله وميتا بتراجعه.
+
+### 5. قوالب الرسايل
 رسالة أولى (تذكير) لازم تكون Template موافَق عليه **بحساب الواتساب تبع كل زبون**.
+**ما بدك تعمليه بإيدك:** التطبيق بيبعت قوالبه مرة وحدة (`PUT /v1/templates`)، والخدمة بتعملهم لحالها بحساب كل زبون أول ما يربط، وبتخبّر التطبيق لما ميتا توافق أو ترفض (`template.status`).
 مثال `session_reminder` (Utility، عربي):
 > مرحبا {{1}}، تذكير بحصّتك يوم {{2}} الساعة {{3}}.
 
@@ -71,9 +80,12 @@ npm run create-app -- --slug swimivo --name Swimivo \
 | `POST /v1/tenants/:id/connect-link` | رابط ربط صالح 30 دقيقة |
 | `POST /v1/tenants/:id/messages` | `{to, template:{name, language, params}}` أو `{to, text}` + `reference` |
 | `GET /v1/tenants/:id/messages` | آخر الرسايل |
+| `PUT /v1/templates` | القوالب اللي التطبيق بحاجتها `{templates:[{name, language, category, body, example}]}` |
+| `GET /v1/tenants/:id/templates` | حالة القوالب عند الزبون (APPROVED / PENDING / REJECTED) |
+| `POST /v1/alerts` | تنبيه لموبايلك من رقم الشركة `{text}` |
 
 الخدمة بتبعت للتطبيق على `events-url` (موقّع بـ `X-Vivonaro-Signature`):
-`message.received`، `message.status`، `message.owner_reply`، `tenant.connected`، `tenant.disconnected`.
+`message.received`، `message.status`، `message.owner_reply`، `tenant.connected`، `tenant.disconnected`، `template.status`.
 وبتسأل `context-url` قبل الرد الذكي: `{tenant, contact}` ← `{known, name, facts}`.
 
 ## فحص

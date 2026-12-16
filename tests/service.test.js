@@ -68,7 +68,11 @@ before(async () => {
         auth: options.headers?.Authorization, body: options.body ? JSON.parse(options.body) : undefined };
       graphCalls.push(call);
       const fail = graphFail[call.path];
-      if (fail) return new Response(JSON.stringify({ error: { code: fail } }), { status: 400 });
+      if (fail) return new Response(JSON.stringify({ error: typeof fail === "object" ? { code: fail.code, error_subcode: fail.subcode } : { code: fail } }), { status: 400 });
+      if (call.path.endsWith("/message_templates"))
+        return new Response(JSON.stringify(call.method === "GET"
+          ? { data: [{ name: "session_reminder", language: "ar", status: "APPROVED", category: "UTILITY" }] }
+          : { id: "tpl-1", status: "PENDING" }));
       if (call.path === "oauth/access_token") return new Response(JSON.stringify({ access_token: "business-token-1" }));
       if (call.path === NUMBER_ID && call.method === "GET")
         return new Response(JSON.stringify({ display_phone_number: "+972 50-222-2222", verified_name: "Swimivo | كوتش رنا" }));
@@ -304,4 +308,74 @@ test("when a business removes our access, it is disconnected and the app is told
   assert.equal(tenant.status, "disconnected");
   assert.equal(tenant.token, "");
   assert.equal(events[0].type, "tenant.disconnected");
+});
+
+const REMINDER = { name: "session_reminder", language: "ar", category: "UTILITY",
+  body: "مرحبا {{1}}، تذكير بموعد تدريب السباحة بتاريخ {{2}} الساعة {{3}}.", example: ["آدم", "17/12/2026", "16:00"] };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
+
+test("an app's templates are created in every connected account, and again on connect", async () => {
+  await connected();
+  assert.equal((await api("PUT", "/v1/templates", { templates: [{ ...REMINDER, name: "Bad Name" }] })).status, 400);
+  const saved = await api("PUT", "/v1/templates", { templates: [REMINDER] });
+  assert.deepEqual(saved.data, { success: true, templates: 1, tenants: 1 });
+  await settle();
+  const created = graphCalls.find((c) => c.path === `${WABA_ID}/message_templates` && c.method === "POST");
+  assert.equal(created.auth, "Bearer business-token-1");
+  assert.equal(created.body.name, "session_reminder");
+  assert.equal(created.body.category, "UTILITY");
+  assert.deepEqual(created.body.components[0].example.body_text, [["آدم", "17/12/2026", "16:00"]]);
+
+  // A business connecting later gets them as part of connecting.
+  await Tenant.deleteMany({});
+  graphCalls.length = 0;
+  await api("PUT", "/v1/tenants/coach-2", { name: "كوتش سامي" });
+  const link = await api("POST", "/v1/tenants/coach-2/connect-link");
+  await api("POST", `${new URL(link.data.url).pathname}/complete`, { code: "code-from-facebook-login", wabaId: WABA_ID, phoneNumberId: NUMBER_ID, mode: "coexistence" }, null);
+  await settle();
+  assert.ok(graphCalls.some((c) => c.path === `${WABA_ID}/message_templates` && c.method === "POST"));
+  await api("PUT", "/v1/templates", { templates: [] });
+});
+
+test("a template that already exists is not an error; review status can be read", async () => {
+  const tenant = await connected();
+  await ClientApp.updateOne({ _id: swimivo._id }, { $set: { templates: [REMINDER] } });
+  graphFail = { [`${WABA_ID}/message_templates`]: { code: 100, subcode: 2388024 } };
+  const { ensureTemplates } = require("../src/services/templates");
+  assert.deepEqual(await ensureTemplates(tenant._id), [{ name: "session_reminder", language: "ar", status: "EXISTS" }]);
+  graphFail = {};
+  const status = await api("GET", "/v1/tenants/coach-1/templates");
+  assert.deepEqual(status.data.templates, [{ name: "session_reminder", language: "ar", status: "APPROVED", category: "UTILITY" }]);
+  await ClientApp.updateOne({ _id: swimivo._id }, { $set: { templates: [] } });
+});
+
+test("Meta's review result reaches the app", async () => {
+  await connected();
+  await webhook({ object: "whatsapp_business_account", entry: [{ id: WABA_ID, changes: [{ field: "message_template_status_update",
+    value: { event: "APPROVED", message_template_name: "session_reminder", message_template_language: "ar" } }] }] });
+  assert.deepEqual(events.map((e) => [e.type, e.name, e.status]), [["template.status", "session_reminder", "APPROVED"]]);
+});
+
+test("alerts go to the owner's phone from the company number, on one line", async () => {
+  const company = await ClientApp.create({ slug: "vivonaro", name: "VivonaroTech", keyHash: sha256(randomToken("vwa_", 32)), eventsSecret: "x" });
+  try {
+    await Tenant.create({ appId: company._id, externalId: "company", name: "VivonaroTech", status: "connected",
+      wabaId: "999", phoneNumberId: "424242", token: "pending" }).then(async (t) => {
+      t.token = require("../src/services/tenants").sealToken(t._id, "company-token"); await t.save(); });
+    delete process.env.ALERT_PHONE;
+    assert.equal((await api("POST", "/v1/alerts", { text: "x" })).status, 409);
+    process.env.ALERT_PHONE = "0509999999";
+    const sent = await api("POST", "/v1/alerts", { text: "قاعدة البيانات\nانقطعت    هلأ" });
+    assert.equal(sent.status, 202);
+    const call = graphCalls.at(-1);
+    assert.equal(call.path, "424242/messages");
+    assert.equal(call.auth, "Bearer company-token");
+    assert.equal(call.body.to, "972509999999");
+    assert.equal(call.body.template.name, "system_alert");
+    assert.equal(call.body.template.components[0].parameters[0].text, "قاعدة البيانات · انقطعت هلأ");
+    assert.equal((await api("POST", "/v1/alerts", {})).status, 400);
+  } finally {
+    delete process.env.ALERT_PHONE;
+    await ClientApp.deleteOne({ _id: company._id });
+  }
 });

@@ -109,6 +109,8 @@ router.post("/:token/complete", express.json({ limit: "10kb" }), async (req, res
     } }, { returnDocument: "after" });
     await sendEvent(tenant.appId, { type: "tenant.connected", tenant: tenant.externalId,
       displayPhone: tenant.displayPhone, verifiedName: tenant.verifiedName, numberMode: mode });
+    // The app's templates are created in the new account (Meta then reviews them).
+    require("../services/templates").ensureLater(tenant._id);
     res.json({ success: true, displayPhone: tenant.displayPhone, verifiedName: tenant.verifiedName, warning: lastStatus || undefined });
   } catch (error) {
     next(error);

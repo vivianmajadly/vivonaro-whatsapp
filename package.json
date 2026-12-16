@@ -5,11 +5,14 @@
   "description": "VivonaroTech central WhatsApp service: each client connects their own number (Embedded Signup); every app sends reminders and receives replies through one API.",
   "main": "src/server.js",
   "type": "commonjs",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test tests/*.test.js",
-    "create-app": "node scripts/create-app.js"
+    "create-app": "node scripts/create-app.js",
+    "connect-company": "node scripts/connect-company.js"
   },
   "dependencies": {
     "express": "^5.2.1",
