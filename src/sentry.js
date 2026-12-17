@@ -71,8 +71,11 @@ function startSentry(env = process.env) {
   Sentry.init(sentryOptions(env));
   capture = ({ error, code, path, message }) => {
     const context = { tags: { ...(code ? { code } : {}), ...(path ? { path: maskPath(path) } : {}) } };
-    if (error instanceof Error) Sentry.captureException(error, context);
-    else Sentry.captureMessage([code, message].filter(Boolean).join(": "), { ...context, level: "error" });
+    if (error instanceof Error) return Sentry.captureException(error, context);
+    // A problem without an error object, such as a lost database: listed under its code.
+    const problem = new Error(String(message || error || code));
+    problem.name = code || "Error";
+    Sentry.captureException(problem, { ...context, fingerprint: [problem.name, context.tags.path || ""] });
   };
   return true;
 }
