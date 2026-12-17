@@ -4,6 +4,10 @@ function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use((_req, res, next) => {
+    res.set({ "Strict-Transport-Security": "max-age=31536000", "X-Content-Type-Options": "nosniff" });
+    next();
+  });
   app.get("/", (_req, res) => res.json({ success: true, service: "vivonaro-whatsapp" }));
   app.get("/health", (_req, res) => {
     const up = require("mongoose").connection.readyState === 1;

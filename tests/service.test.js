@@ -305,3 +305,9 @@ test("when a business removes our access, it is disconnected and the app is told
   assert.equal(tenant.token, "");
   assert.equal(events[0].type, "tenant.disconnected");
 });
+
+test("every answer carries the protective headers", async () => {
+  const { headers } = await originalFetch(`${base}/health`);
+  assert.match(headers.get("strict-transport-security") || "", /max-age=\d{8}/);
+  assert.equal(headers.get("x-content-type-options"), "nosniff");
+});
