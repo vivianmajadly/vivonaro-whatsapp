@@ -45,6 +45,7 @@ Web Service جديد من هاد الـ repo:
 | `AI_REPLIES_ENABLED` | `true` لتشغيل الرد الذكي |
 | `OPENAI_API_KEY` | مفتاح OpenAI (للرد الذكي) |
 | `OPENAI_MODEL` | اختياري |
+| `SENTRY_DSN` | اختياري: أخطاء السيرفر وسرعته بـ Sentry (مشروع `vivonaro-whatsapp`)، بدون رسائل أو أرقام الزباين |
 
 ### 3. تسجيل تطبيق (مثلاً Swimivo)
 من الـ Shell تبع Render:

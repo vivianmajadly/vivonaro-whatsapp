@@ -17,7 +17,10 @@ function createApp() {
   app.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
     const status = error.status >= 400 && error.status < 500 ? error.status : 500;
-    if (status === 500) console.error("VIVONARO WhatsApp request failed:", req.method, req.path, error.message);
+    if (status === 500) {
+      console.error("VIVONARO WhatsApp request failed:", req.method, req.path, error.message);
+      require("./sentry").captureEvent({ error, code: "HTTP_500", path: `${req.method} ${req.originalUrl}` });
+    }
     res.status(status).json({ success: false, code: status === 500 ? "SERVER_ERROR" : "INVALID_REQUEST" });
   });
   return app;

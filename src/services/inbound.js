@@ -5,12 +5,16 @@ const Message = require("../models/Message");
 const { errorCode } = require("../graph");
 const { sendEvent } = require("./appCalls");
 const { maybeAutoReply } = require("./autoReply");
+const { captureEvent } = require("../sentry");
 
 const pending = new Set();
 // The webhook answers Meta at once; the work continues here.
 function enqueue(body) {
   const job = handleWebhook(body)
-    .catch((error) => console.warn("VIVONARO WhatsApp webhook processing failed", error?.code || error?.message))
+    .catch((error) => {
+      console.warn("VIVONARO WhatsApp webhook processing failed", error?.code || error?.message);
+      captureEvent({ error, code: "WEBHOOK_PROCESSING_FAILED" });
+    })
     .finally(() => pending.delete(job));
   pending.add(job);
   return job;

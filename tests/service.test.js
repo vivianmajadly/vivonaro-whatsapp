@@ -53,7 +53,7 @@ async function makeApp(slug, eventsUrl = "", contextUrl = "") {
 }
 
 before(async () => {
-  db = await MongoMemoryServer.create({ instance: { args: ["--nounixsocket"] } });
+  db = await MongoMemoryServer.create({ instance: { args: process.platform === "win32" ? [] : ["--nounixsocket"] } });
   await mongoose.connect(db.getUri());
   for (const model of [ClientApp, Tenant, Message, ConnectSession]) await model.init();
   const a = await makeApp("swimivo", EVENTS, CONTEXT);

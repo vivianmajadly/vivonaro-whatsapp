@@ -1,3 +1,6 @@
+// First: before Express and Mongoose load, so requests can be measured.
+const { startSentry, captureEvent, flushSentry } = require("./sentry");
+startSentry();
 const mongoose = require("mongoose");
 const { config, requireProductionConfig } = require("./config");
 const { createApp } = require("./app");
@@ -13,7 +16,8 @@ async function start() {
 if (require.main === module)
   start().catch((error) => {
     console.error("Startup error:", error.message);
-    process.exit(1);
+    captureEvent({ error, code: "STARTUP_FAILED" });
+    flushSentry().finally(() => process.exit(1));
   });
 
 module.exports = { start };
