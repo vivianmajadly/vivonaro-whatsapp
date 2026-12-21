@@ -13,6 +13,19 @@ const clientAppSchema = new mongoose.Schema(
     contextUrl: { type: String, default: "" },
     eventsSecret: { type: String, required: true, select: false }, // encrypted
     active: { type: Boolean, default: true },
+    // Message templates this app needs in every business account it connects
+    // (e.g. Swimivo's session reminder). Created automatically on connect.
+    templates: {
+      type: [{
+        _id: false,
+        name: { type: String, match: /^[a-z0-9_]{1,512}$/ },
+        language: { type: String, match: /^[a-z]{2}(_[A-Z]{2})?$/ },
+        category: { type: String, enum: ["UTILITY", "MARKETING", "AUTHENTICATION"] },
+        body: { type: String, maxlength: 1024 },
+        example: [String],
+      }],
+      default: [],
+    },
   },
   { timestamps: true },
 );

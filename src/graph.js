@@ -40,7 +40,7 @@ async function graph(method, path, { token, body, query } = {}) {
   }
   if (!response.ok || data?.error) {
     const providerCode = data?.error?.code ?? null;
-    throw waError(errorCode(providerCode), { providerCode, status: response.status });
+    throw waError(errorCode(providerCode), { providerCode, providerSubcode: data?.error?.error_subcode ?? null, status: response.status });
   }
   return data;
 }
@@ -92,7 +92,27 @@ const subscribeApp = (token, wabaId) => graph("POST", `${wabaId}/subscribed_apps
 const registerNumber = (token, phoneNumberId, pin) =>
   graph("POST", `${phoneNumberId}/register`, { token, body: { messaging_product: "whatsapp", pin } });
 
+// ---------- Message templates (in the business's own WhatsApp account) ----------
+// Meta reviews every template; until it is APPROVED it cannot be sent.
+async function createTemplate(token, wabaId, { name, language, category, body, example }) {
+  try {
+    const data = await graph("POST", `${wabaId}/message_templates`, { token, body: {
+      name, language, category,
+      components: [{ type: "BODY", text: body, ...(example?.length ? { example: { body_text: [example] } } : {}) }],
+    } });
+    return { name, language, status: data.status || "PENDING", id: data.id || "" };
+  } catch (error) {
+    // The same name and language already exists in this account: nothing to do.
+    if (error.providerSubcode === 2388024 || error.providerSubcode === 2388023) return { name, language, status: "EXISTS" };
+    throw error;
+  }
+}
+async function listTemplates(token, wabaId) {
+  const data = await graph("GET", `${wabaId}/message_templates`, { token, query: { fields: "name,language,status,category", limit: "200" } });
+  return (data.data || []).map(({ name, language, status, category }) => ({ name, language, status, category }));
+}
+
 module.exports = {
   GRAPH, waError, errorCode, graph, sendMessage, templatePayload, textPayload,
-  exchangeCode, phoneDetails, subscribeApp, registerNumber,
+  exchangeCode, phoneDetails, subscribeApp, registerNumber, createTemplate, listTemplates,
 };

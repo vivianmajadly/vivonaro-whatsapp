@@ -10,6 +10,7 @@ const { sha256, randomToken } = require("../secrets");
 const { templatePayload, textPayload } = require("../graph");
 const { normalizeWaId } = require("../phone");
 const { send } = require("../services/tenants");
+const { ensureLater, templateStatus, SYSTEM_ALERT } = require("../services/templates");
 
 const router = express.Router();
 router.use(rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: "draft-7", legacyHeaders: false }));
@@ -146,6 +147,74 @@ router.post("/tenants/:externalId/messages", async (req, res, next) => {
     } catch (error) {
       const status = error.code === "WA_NOT_CONNECTED" ? 409 : error.code === "WA_RATE_LIMIT" ? 429 : 502;
       res.status(status).json({ success: false, code: error.code || "WA_PROVIDER_ERROR" });
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+// The templates this app needs in every connected business account.
+// { templates: [{ name, language, category, body, example: [...] }] }
+router.put("/templates", async (req, res, next) => {
+  try {
+    const list = req.body?.templates;
+    const valid = Array.isArray(list) && list.length <= 20 && list.every((t) =>
+      t && /^[a-z0-9_]{1,512}$/.test(t.name) && /^[a-z]{2}(_[A-Z]{2})?$/.test(t.language)
+      && ["UTILITY", "MARKETING", "AUTHENTICATION"].includes(t.category)
+      && typeof t.body === "string" && t.body.trim() && t.body.length <= 1024
+      && (t.example === undefined || (Array.isArray(t.example) && t.example.length <= 10 && t.example.every((v) => typeof v === "string" && v.length <= 200))));
+    if (!valid) return res.status(400).json({ success: false, code: "TEMPLATES_INVALID" });
+    const templates = list.map(({ name, language, category, body, example = [] }) => ({ name, language, category, body: body.trim(), example }));
+    await ClientApp.updateOne({ _id: req.clientApp._id }, { $set: { templates } });
+    // Businesses already connected get them now; new ones when they connect.
+    const tenants = await Tenant.find({ appId: req.clientApp._id, status: "connected" }).select("_id").lean();
+    for (const tenant of tenants) ensureLater(tenant._id);
+    res.json({ success: true, templates: templates.length, tenants: tenants.length });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Each template's review status in the business's account (APPROVED, PENDING, REJECTED).
+router.get("/tenants/:externalId/templates", async (req, res, next) => {
+  try {
+    const tenant = await findTenant(req, res);
+    if (!tenant) return;
+    try {
+      res.set("Cache-Control", "no-store").json({ success: true, templates: await templateStatus(tenant._id) });
+    } catch (error) {
+      res.status(error.code === "WA_NOT_CONNECTED" ? 409 : 502).json({ success: false, code: error.code || "WA_PROVIDER_ERROR" });
+    }
+  } catch (error) {
+    next(error);
+  }
+});
+
+// An alert to the owner's phone (ALERT_PHONE) from VivonaroTech's own number. { text }
+const alertCounts = new Map();
+router.post("/alerts", async (req, res, next) => {
+  try {
+    const { companyApp, companyTenant, alertPhone } = config();
+    const raw = req.body?.text;
+    if (typeof raw !== "string" || !raw.trim()) return res.status(400).json({ success: false, code: "ALERT_INVALID" });
+    // A template value may not hold line breaks, tabs or more than 4 spaces in a row.
+    const text = raw.replace(/[\r\n\t]+/g, " · ").replace(/ {2,}/g, " ").trim().slice(0, 900);
+    const hour = Math.floor(Date.now() / 3600000);
+    const key = `${req.clientApp._id}:${hour}`;
+    const count = (alertCounts.get(key) || 0) + 1;
+    alertCounts.set(key, count);
+    if (alertCounts.size > 500) alertCounts.clear();
+    if (count > 60) return res.status(429).json({ success: false, code: "ALERT_LIMIT" });
+    if (!alertPhone) return res.status(409).json({ success: false, code: "ALERT_PHONE_NOT_SET" });
+    const company = await ClientApp.findOne({ slug: companyApp }).select("_id").lean();
+    const tenant = company && await Tenant.findOne({ appId: company._id, externalId: companyTenant }).select("_id language");
+    if (!tenant) return res.status(409).json({ success: false, code: "WA_NOT_CONNECTED" });
+    const payload = templatePayload({ to: alertPhone, name: SYSTEM_ALERT.name, language: SYSTEM_ALERT.language, params: [text] });
+    try {
+      const id = await send(tenant._id, { payload, source: "app", text, type: "template", waId: normalizeWaId(alertPhone), reference: `alert:${req.clientApp.slug}` });
+      res.status(202).json({ success: true, id });
+    } catch (error) {
+      res.status(error.code === "WA_NOT_CONNECTED" ? 409 : 502).json({ success: false, code: error.code || "WA_PROVIDER_ERROR" });
     }
   } catch (error) {
     next(error);
