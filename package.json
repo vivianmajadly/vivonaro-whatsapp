@@ -12,7 +12,9 @@
     "start": "node src/server.js",
     "test": "node --test tests/*.test.js",
     "create-app": "node scripts/create-app.js",
-    "connect-company": "node scripts/connect-company.js"
+    "connect-company": "node scripts/connect-company.js",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js"
   },
   "dependencies": {
     "@sentry/node": "^11.27.0",

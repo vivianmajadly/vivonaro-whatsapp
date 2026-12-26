@@ -71,6 +71,14 @@ npm run connect-company
 مثال `session_reminder` (Utility، عربي):
 > مرحبا {{1}}، تذكير بحصّتك يوم {{2}} الساعة {{3}}.
 
+### 6. نسخ احتياطية (كل ليلة)
+- بـ Atlas: مستخدم **للقراءة بس** (`readAnyDatabase`) لقاعدة بيانات الخدمة.
+- بـ GitHub، بهاد الـ repo: Settings → Secrets → Actions، ضيفي:
+  - `BACKUP_MONGODB_URI`: عنوان القاعدة بهاد المستخدم.
+  - `BACKUP_KEY`: 64 حرف hex، بتطلعيها بنفس أمر `TOKEN_ENCRYPTION_KEY`. احفظيها برّا الجهاز: بدونها ما في استرجاع.
+- النسخة مشفّرة، بتنفحص بعد ما تنعمل، وبتضل 30 يوم.
+- استرجاع (بس لقاعدة فاضية): `RESTORE_MONGODB_URI=… BACKUP_KEY=… npm run restore -- <الملف>`.
+
 ## الـ API للتطبيقات (مختصر)
 كل طلب مع `Authorization: Bearer vwa_…`
 
