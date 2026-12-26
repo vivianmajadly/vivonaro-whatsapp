@@ -1,7 +1,7 @@
 // Registers an app (Swimivo, a clinic app…) and prints its API key and events
 // secret ONCE. Run on the server (Render Shell):
 //   node scripts/create-app.js --slug swimivo --name Swimivo \
-//     --events-url https://…/api/whatsapp-events --context-url https://…/api/whatsapp-context
+//     --events-url https://…/api/whatsapp/events --context-url https://…/api/whatsapp/context
 // Run again with --rotate to replace a lost key (the old key stops working).
 const mongoose = require("mongoose");
 const { config } = require("../src/config");

@@ -1,0 +1,32 @@
+name: Database backup
+# Every night: an encrypted copy of the database, checked, kept for 30 days.
+# Needs two repository secrets: BACKUP_MONGODB_URI (a read-only user) and BACKUP_KEY.
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: backup
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --omit=dev
+      - run: npm run backup
+        env:
+          MONGODB_URI: ${{ secrets.BACKUP_MONGODB_URI }}
+          BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whatsapp-backup-${{ github.run_id }}
+          path: backups/*.backup
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error

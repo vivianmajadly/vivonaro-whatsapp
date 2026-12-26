@@ -15,6 +15,11 @@ function config(env = process.env) {
     aiReplies: env.AI_REPLIES_ENABLED === "true",
     openAiKey: env.OPENAI_API_KEY?.trim() || "",
     openAiModel: env.OPENAI_MODEL?.trim() || "gpt-5.6-luna",
+    // Alerts to the owner (break-in attempts, errors…) from VivonaroTech's own number:
+    // the tenant COMPANY_TENANT of the app COMPANY_APP, to ALERT_PHONE.
+    companyApp: env.COMPANY_APP?.trim() || "vivonaro",
+    companyTenant: env.COMPANY_TENANT?.trim() || "company",
+    alertPhone: env.ALERT_PHONE?.trim() || "",
   };
 }
 
